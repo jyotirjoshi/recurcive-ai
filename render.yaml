@@ -2,18 +2,20 @@ databases:
   - name: reconcileai-db
     databaseName: reconcileai
     user: reconcile
-    plan: free          # upgrade to starter ($7/mo) for production
+    plan: free
+    ipAllowList: []   # empty = only Render internal services can connect
 
 services:
   # ── FastAPI Backend ──────────────────────────────────────────────────────────
   - type: web
     name: reconcileai-api
     runtime: python
-    plan: free          # upgrade to starter ($7/mo) for production
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: bash start.sh
     rootDir: backend
     healthCheckPath: /health
+    ipAllowList: []   # empty = public (required for a web service)
     envVars:
       - key: ENV
         value: production
@@ -36,7 +38,6 @@ services:
         value: "480"
       - key: CORS_ORIGINS
         value: https://reconcileai.vercel.app,http://localhost:3000,http://localhost:5173
-      # AI
       - key: AI_PROVIDER
         value: nvidia
       - key: NVIDIA_API_KEY
@@ -51,26 +52,22 @@ services:
         value: https://api.mistral.ai/v1
       - key: MISTRAL_MODEL
         value: mistral-small-latest
-      # Plaid
       - key: PLAID_CLIENT_ID
         value: 6a197825ff1e40000de82065
       - key: PLAID_SECRET
         value: 670c05bae34734e0f744d9410f31c7
       - key: PLAID_ENV
         value: sandbox
-      # QBO
       - key: QBO_CLIENT_ID
         value: ABFuOAidyOZ75Bkhn71NEv1d9KfUnriSsVFnhid66PS4YZ4nvx
       - key: QBO_CLIENT_SECRET
         value: RYV4kKrD7804WMdIxelAAbGYLmiNO2UHA47hRyVO
       - key: QBO_ENV
         value: sandbox
-      # Xero
       - key: XERO_CLIENT_ID
         value: 0FB5D96FF0F24CE59435C8FF8BCB0EC7
       - key: XERO_CLIENT_SECRET
         value: rFoq28LY3m_wV5KFrR-CcGkAnCLJwOoEAMK85N0RpcIt2TlO
-      # Matching
       - key: AUTO_APPROVE_THRESHOLD
         value: "0.90"
       - key: SUGGEST_THRESHOLD
@@ -83,8 +80,6 @@ services:
         value: "1.00"
       - key: DEFAULT_PRIMARY_COLOR
         value: "#6366f1"
-      # Keep-alive — Render sets RENDER_EXTERNAL_URL automatically
-      # Add KEEPALIVE_EXTRA_URLS to also ping other services (comma-separated)
       - key: KEEPALIVE_EXTRA_URLS
         value: ""
 
@@ -94,7 +89,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: >
+    startCommand: >-
       celery -A app.tasks.celery_config:celery_app worker
       --loglevel=info
       --queues=reconciliation,sync,ai,notifications,reporting
@@ -140,7 +135,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: >
+    startCommand: >-
       celery -A app.tasks.celery_config:celery_app beat
       --loglevel=info
     rootDir: backend
@@ -160,3 +155,4 @@ services:
     name: reconcileai-redis
     plan: free
     maxmemoryPolicy: allkeys-lru
+    ipAllowList: []   # empty = only Render internal services can connect
