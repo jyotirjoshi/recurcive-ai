@@ -3,7 +3,6 @@ databases:
     databaseName: reconcileai
     user: reconcile
     plan: free
-    ipAllowList: []   # empty = only Render internal services can connect
 
 services:
   # ── FastAPI Backend ──────────────────────────────────────────────────────────
@@ -15,7 +14,6 @@ services:
     startCommand: bash start.sh
     rootDir: backend
     healthCheckPath: /health
-    ipAllowList: []   # empty = public (required for a web service)
     envVars:
       - key: ENV
         value: production
@@ -89,11 +87,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: >-
-      celery -A app.tasks.celery_config:celery_app worker
-      --loglevel=info
-      --queues=reconciliation,sync,ai,notifications,reporting
-      --concurrency=2
+    startCommand: celery -A app.tasks.celery_config:celery_app worker --loglevel=info --queues=reconciliation,sync,ai,notifications,reporting --concurrency=2
     rootDir: backend
     envVars:
       - key: DATABASE_URL
@@ -135,9 +129,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: >-
-      celery -A app.tasks.celery_config:celery_app beat
-      --loglevel=info
+    startCommand: celery -A app.tasks.celery_config:celery_app beat --loglevel=info
     rootDir: backend
     envVars:
       - key: DATABASE_URL
@@ -155,4 +147,3 @@ services:
     name: reconcileai-redis
     plan: free
     maxmemoryPolicy: allkeys-lru
-    ipAllowList: []   # empty = only Render internal services can connect
