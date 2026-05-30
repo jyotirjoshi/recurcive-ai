@@ -1,0 +1,59 @@
+# Core FastAPI
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+
+# Database
+sqlalchemy==2.0.25
+alembic==1.13.1
+psycopg2-binary==2.9.9  # PostgreSQL (production)
+# SQLite is built-in to Python — no extra package needed
+
+# Task Queue
+redis==5.0.1
+celery==5.3.6
+celery[redis]==5.3.6
+
+# External Integrations
+plaid-python==9.0.0
+# intuit-oauth==1.2.4   # Install manually when QBO OAuth is configured
+# xero-python==1.0.0    # Install manually when Xero OAuth is configured
+httpx==0.26.0
+
+# Validation & Settings
+pydantic==2.5.3
+pydantic-settings==2.1.0
+
+# Auth
+python-jose[cryptography]==3.3.0
+bcrypt==4.1.2          # 4.x required for passlib compatibility on Python 3.11+
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.6
+
+# Data Processing
+pandas==2.1.4
+numpy==1.26.3
+thefuzz==0.22.1
+python-Levenshtein==0.23.0
+python-dateutil==2.8.2
+pytz==2023.3
+
+# Logging & Monitoring
+structlog==24.1.0
+prometheus-client==0.19.0
+
+# AI (Level 4 matching — Ollama local or OpenAI)
+openai==1.12.0
+
+# Encryption
+cryptography==42.0.0
+
+# PDF Certificate Generation
+reportlab==4.1.0
+
+# Payments & Cloud (optional)
+stripe==7.10.0
+boto3==1.34.0
+
+# ML & Resilience
+scikit-learn==1.4.0
+tenacity==8.2.3

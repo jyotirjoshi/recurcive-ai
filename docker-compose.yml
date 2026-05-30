@@ -1,0 +1,170 @@
+version: "3.8"
+
+services:
+  # ── FastAPI Backend ──────────────────────────────────────────────────────────
+  api:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://reconcile:reconcile@db:5432/reconcileai
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production-min-32-chars}
+      - ENV=production
+      - CORS_ORIGINS=http://localhost:3000,http://localhost:5173,http://frontend:3000
+
+      # Plaid
+      - PLAID_CLIENT_ID=${PLAID_CLIENT_ID}
+      - PLAID_SECRET=${PLAID_SECRET}
+      - PLAID_ENV=${PLAID_ENV:-sandbox}
+
+      # QuickBooks
+      - QBO_CLIENT_ID=${QBO_CLIENT_ID}
+      - QBO_CLIENT_SECRET=${QBO_CLIENT_SECRET}
+      - QBO_ENV=${QBO_ENV:-sandbox}
+      - QBO_REDIRECT_URI=${QBO_REDIRECT_URI:-http://localhost:8000/api/v1/auth/qbo/callback}
+
+      # Xero
+      - XERO_CLIENT_ID=${XERO_CLIENT_ID}
+      - XERO_CLIENT_SECRET=${XERO_CLIENT_SECRET}
+      - XERO_REDIRECT_URI=${XERO_REDIRECT_URI:-http://localhost:8000/api/v1/auth/xero/callback}
+
+      # AI — NVIDIA NIM (primary)
+      - AI_PROVIDER=${AI_PROVIDER:-nvidia}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY}
+      - NVIDIA_BASE_URL=${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
+      - NVIDIA_MODEL=${NVIDIA_MODEL:-meta/llama-3.1-8b-instruct}
+
+      # AI — Mistral (fallback)
+      - MISTRAL_API_KEY=${MISTRAL_API_KEY}
+      - MISTRAL_BASE_URL=${MISTRAL_BASE_URL:-https://api.mistral.ai/v1}
+      - MISTRAL_MODEL=${MISTRAL_MODEL:-mistral-small-latest}
+
+      # OpenAI (optional override)
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+
+      # Email
+      - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - EMAIL_FROM=${EMAIL_FROM:-noreply@reconcileai.com}
+
+      # Slack
+      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL:-}
+
+      # Matching thresholds
+      - AUTO_APPROVE_THRESHOLD=${AUTO_APPROVE_THRESHOLD:-0.90}
+      - SUGGEST_THRESHOLD=${SUGGEST_THRESHOLD:-0.60}
+      - DATE_TOLERANCE_DAYS=${DATE_TOLERANCE_DAYS:-5}
+      - AMOUNT_TOLERANCE_PCT=${AMOUNT_TOLERANCE_PCT:-0.05}
+      - AMOUNT_TOLERANCE_ABSOLUTE=${AMOUNT_TOLERANCE_ABSOLUTE:-1.00}
+
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── Celery Worker ────────────────────────────────────────────────────────────
+  worker:
+    build: ./backend
+    environment:
+      - DATABASE_URL=postgresql://reconcile:reconcile@db:5432/reconcileai
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production-min-32-chars}
+      - AI_PROVIDER=${AI_PROVIDER:-nvidia}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY}
+      - MISTRAL_API_KEY=${MISTRAL_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - PLAID_CLIENT_ID=${PLAID_CLIENT_ID}
+      - PLAID_SECRET=${PLAID_SECRET}
+      - QBO_CLIENT_ID=${QBO_CLIENT_ID}
+      - QBO_CLIENT_SECRET=${QBO_CLIENT_SECRET}
+      - XERO_CLIENT_ID=${XERO_CLIENT_ID}
+      - XERO_CLIENT_SECRET=${XERO_CLIENT_SECRET}
+      - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+    depends_on:
+      - db
+      - redis
+    command: >
+      celery -A app.tasks.celery_config:celery_app worker
+      --loglevel=info
+      --queues=reconciliation,sync,ai,notifications,reporting
+      --concurrency=4
+    restart: unless-stopped
+
+  # ── Celery Beat Scheduler ────────────────────────────────────────────────────
+  beat:
+    build: ./backend
+    environment:
+      - DATABASE_URL=postgresql://reconcile:reconcile@db:5432/reconcileai
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production-min-32-chars}
+    depends_on:
+      - db
+      - redis
+    command: >
+      celery -A app.tasks.celery_config:celery_app beat
+      --loglevel=info
+      --scheduler celery.beat:PersistentScheduler
+    restart: unless-stopped
+
+  # ── PostgreSQL ───────────────────────────────────────────────────────────────
+  db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=reconcile
+      - POSTGRES_PASSWORD=reconcile
+      - POSTGRES_DB=reconcileai
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reconcile -d reconcileai"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis ────────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    restart: unless-stopped
+
+  # ── React Frontend ───────────────────────────────────────────────────────────
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:5173"
+    environment:
+      - VITE_API_URL=http://localhost:8000
+    volumes:
+      - ./frontend/src:/app/src
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
