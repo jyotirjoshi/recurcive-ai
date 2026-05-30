@@ -5,7 +5,7 @@ databases:
     plan: free
 
 services:
-  # ── FastAPI Backend ──────────────────────────────────────────────────────────
+  # ── FastAPI Backend (Web Service) ─────────────────────────────────────────
   - type: web
     name: reconcileai-api
     runtime: python
@@ -81,68 +81,7 @@ services:
       - key: KEEPALIVE_EXTRA_URLS
         value: ""
 
-  # ── Celery Worker ────────────────────────────────────────────────────────────
-  - type: worker
-    name: reconcileai-worker
-    runtime: python
-    plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: celery -A app.tasks.celery_config:celery_app worker --loglevel=info --queues=reconciliation,sync,ai,notifications,reporting --concurrency=2
-    rootDir: backend
-    envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: reconcileai-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          name: reconcileai-redis
-          type: redis
-          property: connectionString
-      - key: SECRET_KEY
-        fromService:
-          name: reconcileai-api
-          type: web
-          envVarKey: SECRET_KEY
-      - key: AI_PROVIDER
-        value: nvidia
-      - key: NVIDIA_API_KEY
-        value: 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
-      - key: MISTRAL_API_KEY
-        value: JiQb4q1CFsYGoStvlLrEPHrZ68NPfxoZ
-      - key: PLAID_CLIENT_ID
-        value: 6a197825ff1e40000de82065
-      - key: PLAID_SECRET
-        value: 670c05bae34734e0f744d9410f31c7
-      - key: QBO_CLIENT_ID
-        value: ABFuOAidyOZ75Bkhn71NEv1d9KfUnriSsVFnhid66PS4YZ4nvx
-      - key: QBO_CLIENT_SECRET
-        value: RYV4kKrD7804WMdIxelAAbGYLmiNO2UHA47hRyVO
-      - key: XERO_CLIENT_ID
-        value: 0FB5D96FF0F24CE59435C8FF8BCB0EC7
-      - key: XERO_CLIENT_SECRET
-        value: rFoq28LY3m_wV5KFrR-CcGkAnCLJwOoEAMK85N0RpcIt2TlO
-
-  # ── Celery Beat Scheduler ────────────────────────────────────────────────────
-  - type: worker
-    name: reconcileai-beat
-    runtime: python
-    plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: celery -A app.tasks.celery_config:celery_app beat --loglevel=info
-    rootDir: backend
-    envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: reconcileai-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          name: reconcileai-redis
-          type: redis
-          property: connectionString
-
-  # ── Redis ────────────────────────────────────────────────────────────────────
+  # ── Redis ─────────────────────────────────────────────────────────────────
   - type: redis
     name: reconcileai-redis
     plan: free
